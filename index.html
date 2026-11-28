@@ -923,8 +923,8 @@ function CheckinQR({ url, regId, onCopy, copied }) {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[220px]">
-        <div className="qr-square mx-auto aspect-square w-full rounded-xl bg-white p-4 ring-1 ring-slate-200">
+      <div className="mx-auto w-full max-w-[260px]">
+        <div className="qr-square mx-auto aspect-square w-full rounded-xl bg-white p-3 sm:p-4">
           <canvas ref={canvasRef} className="h-full w-full" role="img"
             aria-label={"Check-in QR for registration " + (regId || "")} />
         </div>
@@ -950,11 +950,11 @@ function CheckinQR({ url, regId, onCopy, copied }) {
 }
 
 /* ---------- Confirmed pass ---------- */
-function PassItem({ label, children, mono, numeric, capitalize }) {
+function PassItem({ label, children, mono, numeric, capitalize, wide }) {
   return (
-    <div className="min-w-0">
+    <div className={"min-w-0 " + (wide ? "sm:col-span-2 " : "")}>
       <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mute">{label}</dt>
-      <dd className={"mt-1 break-words text-[15px] font-medium leading-snug text-ink " +
+      <dd className={"mt-1 break-words text-[15px] font-medium leading-relaxed text-ink " +
         (mono ? "font-mono " : "") +
         (mono || numeric ? "tabular-nums " : "") +
         (capitalize ? "capitalize " : "")}>
@@ -1009,26 +1009,22 @@ function Pass({ pass, meta, onReset }) {
           </span>
         </div>
 
-        <div className="pass-body p-5 sm:p-8">
+        <div className="pass-body p-6 sm:p-10">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mute">Registration ID</p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3">
+          <div className="mt-1.5 flex items-center">
             <span className="pass-id font-mono text-2xl font-semibold tabular-nums tracking-tight text-brand sm:text-3xl">{pass.regId}</span>
-            <button type="button" onClick={copyId} aria-label="Copy registration ID"
-              className="no-print inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
-              <Icon name={copied ? "Check" : "Copy"} size={14} />{copied ? "Copied" : "Copy"}
-            </button>
           </div>
 
-          <div className="pass-layout mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <dl className="pass-main pass-details order-2 m-0 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:order-1 lg:col-span-8 print:break-inside-avoid">
+          <div className="pass-layout mt-7 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+            <dl className="pass-main pass-details order-2 m-0 grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2 lg:order-1 lg:col-span-8 print:break-inside-avoid">
               <PassItem label="Participant" capitalize>{pass.name}</PassItem>
               <PassItem label="Email">{pass.email}</PassItem>
               <PassItem label="WhatsApp" numeric>{pass.phone}</PassItem>
-              {pass.org ? <PassItem label="Department / Organization">{pass.org}</PassItem> : null}
-              <PassItem label="Class schedule">{pass.session}</PassItem>
               <PassItem label="Skill level">{pass.skill}</PassItem>
-              <PassItem label="Hardware">{hasLaptop ? "Own laptop: " + pass.model + (pass.os ? " (" + pass.os + ")" : "") : "Shared lab workstation (first-come, first-served)"}</PassItem>
               <PassItem label="Payment">Orange Money <span className="pass-chip ml-1 rounded-full bg-ok-bg px-2 py-0.5 text-xs font-medium text-ok">Verified</span></PassItem>
+              {pass.org ? <PassItem label="Department / Organization" wide>{pass.org}</PassItem> : null}
+              <PassItem label="Class schedule" wide>{pass.session}</PassItem>
+              <PassItem label="Hardware" wide>{hasLaptop ? "Own laptop: " + pass.model + (pass.os ? " (" + pass.os + ")" : "") : "Shared lab workstation (first-come, first-served)"}</PassItem>
               <div className="sm:col-span-2">
                 <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mute">Target OS tracks</dt>
                 <dd className="mt-2 flex flex-wrap gap-2">
@@ -1038,7 +1034,7 @@ function Pass({ pass, meta, onReset }) {
                 </dd>
               </div>
             </dl>
-            <aside className="pass-side order-1 flex flex-col gap-4 lg:order-2 lg:col-span-4">
+            <aside className="pass-side order-1 flex flex-col gap-5 lg:order-2 lg:col-span-4">
               <CheckinQR url={pass.checkinUrl || ""} regId={pass.regId} onCopy={copyId} copied={copied} />
               <section className="pass-photo-card rounded-2xl border border-line bg-surface p-4 shadow-sm print:break-inside-avoid">
                 <p className="text-sm font-semibold leading-snug text-ink">Passport photo</p>
@@ -1344,7 +1340,7 @@ function App() {
   return (
     <div>
       <Hero />
-      <main ref={mainRef} className="gutter mx-auto w-full max-w-3xl scroll-mt-4 pb-16 pt-8 sm:pt-10">
+      <main ref={mainRef} className={"gutter mx-auto w-full scroll-mt-4 pb-16 pt-8 sm:pt-10 " + (view === "pass" ? "max-w-5xl" : "max-w-3xl")}>
         {view === "pass" && pass ? (
           <Pass pass={pass} meta={meta} onReset={reset} />
         ) : view === "pending" && pending ? (
