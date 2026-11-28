@@ -84,10 +84,9 @@
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   input, select, textarea, button { font-family: inherit; }
   /* QR codes always render dark-on-white, even in the dark theme. */
-  .qr-card { background: #ffffff !important; border: 1px solid #cbd5e1; border-radius: 14px; padding: 10px; }
-  .qr-card canvas { display: block; background: #ffffff !important; image-rendering: pixelated; }
-  .qr-id { color: #1d4ed8 !important; }
-  .pass-side .qr-card { margin-top: 0 !important; }
+  .qr-square { aspect-ratio: 1 / 1; background: #ffffff; }
+  .qr-square canvas { display: block; width: 100%; height: 100%; background: #ffffff !important; image-rendering: pixelated; }
+  .qr-id, .pass-id { white-space: nowrap !important; font-variant-numeric: tabular-nums; }
 
   /* Horizontal registration carousel: one primary section at a time. */
   .carousel { scroll-margin-top: 1rem; }
@@ -134,33 +133,27 @@
     }
     .pass-header { padding: 7px 10px !important; }
     .pass-body { padding: 9px 12px !important; }
-    .pass-id { font-size: 22px !important; margin-top: 1px !important; }
+    .pass-id { font-size: 20px !important; margin-top: 1px !important; }
     .pass-layout {
       display: grid !important;
-      grid-template-columns: minmax(0, 1fr) 44mm !important;
-      gap: 6mm !important;
+      grid-template-columns: minmax(0, 1fr) 58mm !important;
+      gap: 5mm !important;
       margin-top: 7px !important;
     }
     .pass-main { order: 1 !important; min-width: 0 !important; }
-    .pass-side { order: 2 !important; min-width: 0 !important; }
-    .pass-details { gap: 5px 10px !important; margin-top: 0 !important; }
+    .pass-side { order: 2 !important; min-width: 0 !important; gap: 3mm !important; }
+    .pass-details { gap: 4px 10px !important; margin-top: 0 !important; }
     .pass-details dt { font-size: 8px !important; }
-    .pass-details dd { font-size: 11px !important; margin-top: 1px !important; }
+    .pass-details dd { font-size: 10.5px !important; margin-top: 1px !important; line-height: 1.25 !important; }
     .pass-details .pass-chip { font-size: 9px !important; padding: 1px 6px !important; }
-    .qr-card {
-      width: 40mm !important;
-      max-width: none !important;
-      padding: 2mm !important;
-      border: 1px solid #94a3b8 !important;
-      border-radius: 5px !important;
-      background: #ffffff !important;
-      break-inside: avoid !important;
-    }
-    .qr-card canvas { width: 34mm !important; height: 34mm !important; max-width: none !important; transform: none !important; background: #ffffff !important; }
-    .qr-id { font-size: 9px !important; margin-top: 1px !important; }
-    .pass-photo { margin-top: 6px !important; }
-    .pass-photo img { height: 22mm !important; width: 18mm !important; }
-    .pass-photo p { font-size: 8px !important; }
+    .checkin-card { width: 56mm !important; padding: 2mm !important; border: 1px solid #94a3b8 !important; border-radius: 5px !important; break-inside: avoid !important; }
+    .checkin-card > div:first-child { margin-bottom: 2mm !important; }
+    .qr-square { width: 50mm !important; max-width: none !important; height: 50mm !important; padding: 2mm !important; border-radius: 4px !important; }
+    .qr-square canvas { width: 100% !important; height: 100% !important; max-width: none !important; transform: none !important; }
+    .qr-id { font-size: 9px !important; margin-top: 0 !important; }
+    .pass-photo-card { width: 56mm !important; padding: 2mm !important; border: 1px solid #94a3b8 !important; border-radius: 5px !important; break-inside: avoid !important; }
+    .pass-photo-card img, .pass-photo-card > div > div { width: 16mm !important; height: 20mm !important; }
+    .pass-photo-card p { font-size: 8px !important; }
     .pass-footer { padding: 6px 10px !important; }
     .cut { margin: 4px 0 !important; }
   }
@@ -866,7 +859,7 @@ function UnlockView({ onVerified, onBack }) {
 }
 
 /* ---------- Signed check-in QR (client-side, level H) ---------- */
-function CheckinQR({ url, regId }) {
+function CheckinQR({ url, regId, onCopy, copied }) {
   const canvasRef = useRef(null);
   const [error, setError] = useState("");
 
@@ -883,7 +876,7 @@ function CheckinQR({ url, regId }) {
       const modules = qr.getModuleCount();
       const quiet = 4; // QR standard quiet zone, in modules
       const total = modules + quiet * 2;
-      const cell = Math.max(2, Math.floor(320 / total));
+      const cell = Math.max(2, Math.floor(480 / total));
       const px = cell * total;
       canvas.width = px;
       canvas.height = px;
@@ -919,31 +912,54 @@ function CheckinQR({ url, regId }) {
   };
 
   return (
-    <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:justify-center">
-      <div className="qr-card w-full max-w-[190px] text-center">
-        <canvas ref={canvasRef} className="mx-auto h-auto w-full max-w-[168px]" role="img"
-          aria-label={"Check-in QR for registration " + (regId || "")} />
-        <p className="qr-id mt-2 break-all font-mono text-sm font-semibold tracking-wide">{regId}</p>
-        {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
+    <section className="checkin-card rounded-2xl border border-line bg-surface p-4 shadow-sm print:break-inside-avoid">
+      <div className="mb-4 flex items-center gap-2.5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-soft text-brand">
+          <Icon name="QrCode" size={17} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold leading-snug text-ink">Check-in pass</p>
+          <p className="text-[11px] leading-snug text-mute">Signed QR · High error correction</p>
+        </div>
       </div>
-      <div className="no-print max-w-[260px] text-center sm:text-left">
-        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-mute">Check-in code</p>
-        <p className="mt-1 text-xs leading-relaxed text-mute">Scan this at the venue, or print it with your pass. It contains only a signed link — no personal details.</p>
+
+      <div className="mx-auto w-full max-w-[220px]">
+        <div className="qr-square mx-auto aspect-square w-full rounded-xl bg-white p-4 ring-1 ring-slate-200">
+          <canvas ref={canvasRef} className="h-full w-full" role="img"
+            aria-label={"Check-in QR for registration " + (regId || "")} />
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface2 px-3 py-2">
+          <span className="qr-id min-w-0 flex-1 font-mono text-[13px] font-semibold tabular-nums tracking-tight text-brand">{regId}</span>
+          <button type="button" onClick={onCopy} aria-label="Copy registration ID"
+            className="no-print inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-ink transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+            <Icon name={copied ? "Check" : "Copy"} size={12} />{copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+        {error ? <p role="alert" className="mt-2 text-center text-xs font-medium text-red-600">{error}</p> : null}
+        <p className="checkin-note no-print mt-3 text-center text-xs leading-relaxed text-mute">
+          Scan this at the venue, or print it with your pass. It contains only a signed link — no personal details.
+        </p>
         <button type="button" onClick={download} disabled={!!error}
-          className={btnGhost + " mt-3 w-full justify-center disabled:cursor-not-allowed disabled:opacity-50"}>
+          aria-label={"Download QR PNG for " + (regId || "registration pass")}
+          className={btnGhost + " download-qr no-print mt-3 w-full justify-center disabled:cursor-not-allowed disabled:opacity-50"}>
           <Icon name="Download" size={16} />Download QR (PNG)
         </button>
       </div>
-    </div>
+    </section>
   );
 }
 
 /* ---------- Confirmed pass ---------- */
-function PassItem({ label, children }) {
+function PassItem({ label, children, mono, numeric, capitalize }) {
   return (
     <div className="min-w-0">
       <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mute">{label}</dt>
-      <dd className="mt-1 break-words text-[15px] font-medium text-ink">{children}</dd>
+      <dd className={"mt-1 break-words text-[15px] font-medium leading-snug text-ink " +
+        (mono ? "font-mono " : "") +
+        (mono || numeric ? "tabular-nums " : "") +
+        (capitalize ? "capitalize " : "")}>
+        {children}
+      </dd>
     </div>
   );
 }
@@ -979,7 +995,7 @@ function Pass({ pass, meta, onReset }) {
         <div className="no-print"><Notice tone="warn" icon="Hourglass"><p className="font-semibold">Payment verified. You are registered.</p><p className="mt-0.5">Your confirmation email has not been sent yet. Try your verification code again later, or contact TechStuff for the class group link.</p></Notice></div>
       )}
 
-      <article className="print-area overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+      <article className="print-area overflow-hidden rounded-2xl border border-line bg-surface shadow-sm print:break-inside-avoid">
         <div className="pass-header flex flex-wrap items-center justify-between gap-3 bg-hero-bg px-5 py-4 text-hero-fg sm:px-8">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-solid text-white"><Icon name="Terminal" size={16} /></span>
@@ -996,17 +1012,18 @@ function Pass({ pass, meta, onReset }) {
         <div className="pass-body p-5 sm:p-8">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mute">Registration ID</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
-            <span className="pass-id break-all font-mono text-3xl font-semibold tracking-wider text-brand sm:text-4xl">{pass.regId}</span>
-            <button type="button" onClick={copyId} className="no-print inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+            <span className="pass-id font-mono text-2xl font-semibold tabular-nums tracking-tight text-brand sm:text-3xl">{pass.regId}</span>
+            <button type="button" onClick={copyId} aria-label="Copy registration ID"
+              className="no-print inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
               <Icon name={copied ? "Check" : "Copy"} size={14} />{copied ? "Copied" : "Copy"}
             </button>
           </div>
 
-          <div className="pass-layout mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-[minmax(0,1fr)_190px]">
-            <dl className="pass-main pass-details order-2 m-0 grid gap-x-6 gap-y-4 sm:order-1 sm:grid-cols-2">
-              <PassItem label="Participant">{pass.name}</PassItem>
+          <div className="pass-layout mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <dl className="pass-main pass-details order-2 m-0 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:order-1 lg:col-span-8 print:break-inside-avoid">
+              <PassItem label="Participant" capitalize>{pass.name}</PassItem>
               <PassItem label="Email">{pass.email}</PassItem>
-              <PassItem label="WhatsApp">{pass.phone}</PassItem>
+              <PassItem label="WhatsApp" numeric>{pass.phone}</PassItem>
               {pass.org ? <PassItem label="Department / Organization">{pass.org}</PassItem> : null}
               <PassItem label="Class schedule">{pass.session}</PassItem>
               <PassItem label="Skill level">{pass.skill}</PassItem>
@@ -1021,24 +1038,26 @@ function Pass({ pass, meta, onReset }) {
                 </dd>
               </div>
             </dl>
-            <div className="pass-side order-1 sm:order-2">
-              <CheckinQR url={pass.checkinUrl || ""} regId={pass.regId} />
-              {pass.photoUrl ? (
-                <div className="pass-photo mt-4 flex items-center gap-3">
-                  <img src={pass.photoUrl} alt="Student passport photo" className="h-24 w-20 rounded-lg border border-line object-cover" />
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mute">Passport photo</p>
-                    <p className="mt-1 text-xs text-mute">Attached for certificate processing.</p>
-                  </div>
+            <aside className="pass-side order-1 flex flex-col gap-4 lg:order-2 lg:col-span-4">
+              <CheckinQR url={pass.checkinUrl || ""} regId={pass.regId} onCopy={copyId} copied={copied} />
+              <section className="pass-photo-card rounded-2xl border border-line bg-surface p-4 shadow-sm print:break-inside-avoid">
+                <p className="text-sm font-semibold leading-snug text-ink">Passport photo</p>
+                <div className="mt-3 flex items-center gap-4">
+                  {pass.photoUrl ? (
+                    <img src={pass.photoUrl} alt="Student passport photo" className="aspect-[4/5] w-20 shrink-0 rounded-lg border border-line object-cover" />
+                  ) : (
+                    <div className="flex aspect-[4/5] w-20 shrink-0 items-center justify-center rounded-lg border border-dashed border-line bg-surface2 px-1 text-center text-[10px] leading-snug text-mute">No photo on file</div>
+                  )}
+                  <p className="min-w-0 flex-1 text-xs leading-relaxed text-mute">Attached for certificate processing.</p>
                 </div>
-              ) : null}
-            </div>
+              </section>
+            </aside>
           </div>
         </div>
 
         <div className="cut"></div>
         <div className="pass-footer flex flex-wrap items-center justify-between gap-2 bg-surface2 px-5 py-4 text-xs text-mute sm:px-8">
-          <span>Confirmed {pass.issued}</span>
+          <span className="tabular-nums">Confirmed {pass.issued}</span>
           <span>Show this pass, printed or on your phone, at check-in.</span>
         </div>
       </article>
