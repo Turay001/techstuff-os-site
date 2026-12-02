@@ -262,6 +262,127 @@ const INITIAL = {
   website: "", /* honeypot: real people never see or fill this */
 };
 
+/* ---------- Refresh-safe draft ---------- */
+/* Text fields live in localStorage so they restore immediately. Uploaded
+   screenshots/photos are too large for localStorage, so they live in
+   IndexedDB and are rebuilt as File objects when the page loads. */
+const DRAFT_FIELDS_KEY = "techstuff-os-registration-draft-v1";
+const DRAFT_DB_NAME = "techstuff-os-registration-draft";
+const DRAFT_DB_VERSION = 1;
+const DRAFT_FILE_STORE = "files";
+const DRAFT_FILE_KEY = "current";
+const DRAFT_SAVE_MS = 350;
+
+function readDraftFields() {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_FIELDS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+function writeDraftFields(data) {
+  try { window.localStorage.setItem(DRAFT_FIELDS_KEY, JSON.stringify(data)); } catch (e) {}
+}
+
+function removeDraftFields() {
+  try { window.localStorage.removeItem(DRAFT_FIELDS_KEY); } catch (e) {}
+}
+
+function openDraftDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error("IndexedDB is not available")); return; }
+    const req = window.indexedDB.open(DRAFT_DB_NAME, DRAFT_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(DRAFT_FILE_STORE)) db.createObjectStore(DRAFT_FILE_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("Could not open draft storage"));
+    req.onblocked = () => reject(new Error("Draft storage is blocked"));
+  });
+}
+
+function idbGetDraftFiles() {
+  return openDraftDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(DRAFT_FILE_STORE, "readonly");
+    const req = tx.objectStore(DRAFT_FILE_STORE).get(DRAFT_FILE_KEY);
+    let value = null;
+    req.onsuccess = () => { value = req.result || null; };
+    req.onerror = () => reject(req.error || new Error("Could not read draft files"));
+    tx.oncomplete = () => { db.close(); resolve(value); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error("Could not read draft files")); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error("Draft read aborted")); };
+  }));
+}
+
+function idbPutDraftFiles(value) {
+  return openDraftDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(DRAFT_FILE_STORE, "readwrite");
+    tx.objectStore(DRAFT_FILE_STORE).put(value, DRAFT_FILE_KEY);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error("Could not save draft files")); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error("Draft save aborted")); };
+  }));
+}
+
+function idbDeleteDraftFiles() {
+  return openDraftDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(DRAFT_FILE_STORE, "readwrite");
+    tx.objectStore(DRAFT_FILE_STORE).delete(DRAFT_FILE_KEY);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error("Could not clear draft files")); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error("Draft clear aborted")); };
+  }));
+}
+
+function draftFileRecord(file) {
+  return file ? { blob: file, name: file.name, type: file.type, lastModified: file.lastModified || Date.now() } : null;
+}
+
+function draftFileFromRecord(rec, fallbackName) {
+  if (!rec || !rec.blob) return null;
+  const name = rec.name || fallbackName;
+  const type = rec.type || rec.blob.type || "image/jpeg";
+  try {
+    return new File([rec.blob], name, { type: type, lastModified: rec.lastModified || Date.now() });
+  } catch (e) {
+    try {
+      const blob = rec.blob.slice(0, rec.blob.size, type);
+      Object.defineProperty(blob, "name", { value: name });
+      Object.defineProperty(blob, "lastModified", { value: rec.lastModified || Date.now() });
+      return blob;
+    } catch (e2) { return null; }
+  }
+}
+
+function draftHasContent(v, receipt, additionalImage, passportPhoto) {
+  if (receipt || additionalImage || passportPhoto) return true;
+  if (Array.isArray(v.tracks) && v.tracks.length) return true;
+  const fields = ["name", "email", "org", "model", "os", "skill", "laptop", "session"];
+  if (fields.some((k) => String(v[k] || "").trim())) return true;
+  return String(v.phone || "").replace(/\s+/g, "") !== "+232";
+}
+
+function loadDraft() {
+  const raw = readDraftFields();
+  if (!raw || typeof raw !== "object") return null;
+  const v = Object.assign({}, INITIAL, raw.v && typeof raw.v === "object" ? raw.v : {});
+  v.website = "";
+  if (!Array.isArray(v.tracks)) v.tracks = [];
+  v.tracks = v.tracks.filter((t) => TRACKS.some((x) => x.id === t));
+  if (!SKILLS.some((s) => s.id === v.skill)) v.skill = "";
+  if (!COHORTS.some((c) => c.id === v.session)) v.session = "";
+  if (v.laptop !== "yes" && v.laptop !== "no") v.laptop = "";
+  ["name", "email", "phone", "org", "model", "os"].forEach((k) => {
+    if (typeof v[k] !== "string") v[k] = INITIAL[k];
+  });
+  const step = Number.isInteger(raw.step) ? Math.max(0, Math.min(STEPS.length - 1, raw.step)) : 0;
+  const maxVisited = Number.isInteger(raw.maxVisited)
+    ? Math.max(step, Math.min(STEPS.length - 1, raw.maxVisited))
+    : step;
+  return { v, step, maxVisited };
+}
+
 function makeRegId() {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   let out = "";
@@ -1073,8 +1194,9 @@ function Pass({ pass, meta, onReset }) {
 
 /* ---------- App ---------- */
 function App() {
+  const [savedDraft] = useState(loadDraft); /* read once so refreshes restore progress */
   const [view, setView] = useState("form"); /* form | pending | unlock | pass */
-  const [v, setV] = useState(INITIAL);
+  const [v, setV] = useState(() => (savedDraft ? savedDraft.v : INITIAL));
   const [receipt, setReceipt] = useState(null); /* { file, url } */
   const [receiptError, setReceiptError] = useState("");
   const [additionalImage, setAdditionalImage] = useState(null); /* optional { file, url } */
@@ -1089,15 +1211,17 @@ function App() {
   const [pass, setPass] = useState(null);
   const [meta, setMeta] = useState({});
   const [serverStatus, setServerStatus] = useState(null);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => (savedDraft ? savedDraft.step : 0));
   const [direction, setDirection] = useState("forward");
-  const [maxVisited, setMaxVisited] = useState(0);
+  const [maxVisited, setMaxVisited] = useState(() => (savedDraft ? savedDraft.maxVisited : 0));
+  const [filesReady, setFilesReady] = useState(false);
   const mainRef = useRef(null);
   const carouselRef = useRef(null);
   const focusRef = useRef(null);
   const submitLock = useRef(false);
   const mounted = useRef(false);
   const stepMounted = useRef(false);
+  const draftActive = useRef(true);
 
   useEffect(() => {
     if (!mounted.current) { mounted.current = true; return; }
@@ -1142,6 +1266,74 @@ function App() {
       .finally(() => clearTimeout(timer));
     return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
   }, []);
+
+  /* Restore uploaded images from IndexedDB once, and never clobber an image
+     the user picked before hydration finishes. */
+  useEffect(() => {
+    let cancelled = false;
+    const urls = [];
+    idbGetDraftFiles()
+      .then((recs) => {
+        if (cancelled || !recs) return;
+        const restore = (rec, fallbackName, apply) => {
+          const file = draftFileFromRecord(rec, fallbackName);
+          if (!file) return;
+          const url = URL.createObjectURL(file);
+          urls.push(url);
+          apply({ file: file, url: url });
+        };
+        restore(recs.receipt, "receipt", (img) => setReceipt((cur) => cur || img));
+        restore(recs.additionalImage, "additional_image", (img) => setAdditionalImage((cur) => cur || img));
+        restore(recs.passportPhoto, "passport_photo", (img) => setPassportPhoto((cur) => cur || img));
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setFilesReady(true); });
+    return () => {
+      cancelled = true;
+      urls.forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) {} });
+    };
+  }, []);
+
+  /* Persist text fields and carousel position after a short pause. */
+  useEffect(() => {
+    if (!draftActive.current) return;
+    const id = setTimeout(() => {
+      if (!draftActive.current) return;
+      if (!draftHasContent(v, receipt, additionalImage, passportPhoto)) { removeDraftFields(); return; }
+      writeDraftFields({
+        v: Object.assign({}, v, { website: "" }),
+        step: step,
+        maxVisited: maxVisited,
+      });
+    }, DRAFT_SAVE_MS);
+    return () => clearTimeout(id);
+  }, [v, step, maxVisited, receipt, additionalImage, passportPhoto]);
+
+  /* Persist images separately; wait for hydration so we do not delete a
+     saved upload before it has been read back. */
+  useEffect(() => {
+    if (!filesReady || !draftActive.current) return;
+    const id = setTimeout(() => {
+      if (!filesReady || !draftActive.current) return;
+      const recs = {
+        receipt: receipt ? draftFileRecord(receipt.file) : null,
+        additionalImage: additionalImage ? draftFileRecord(additionalImage.file) : null,
+        passportPhoto: passportPhoto ? draftFileRecord(passportPhoto.file) : null,
+      };
+      if (!recs.receipt && !recs.additionalImage && !recs.passportPhoto) {
+        idbDeleteDraftFiles().catch(() => {});
+      } else {
+        idbPutDraftFiles(recs).catch(() => {});
+      }
+    }, DRAFT_SAVE_MS);
+    return () => clearTimeout(id);
+  }, [receipt, additionalImage, passportPhoto, filesReady]);
+
+  const discardSavedDraft = () => {
+    draftActive.current = false;
+    removeDraftFields();
+    idbDeleteDraftFiles().catch(() => {});
+  };
 
   const errors = validate(v, receipt, receiptError, additionalImageError, passportPhoto, passportPhotoError);
   const errorCount = Object.keys(errors).length;
@@ -1240,9 +1432,14 @@ function App() {
     setV(INITIAL); setReceiptError(""); setAdditionalImageError(""); setPassportPhotoError(""); setTouched({}); setAttempted(false); setSubmitError("");
     setPending(null); setPass(null); setMeta({}); setView("form");
     setDirection("back"); setStep(0); setMaxVisited(0); focusRef.current = null; submitLock.current = false;
+    draftActive.current = true;
+    removeDraftFields();
+    idbDeleteDraftFiles().catch(() => {});
+    setFilesReady(true);
   };
 
   const goVerified = (res) => {
+    discardSavedDraft();
     const r = res.registration;
     setPass({
       regId: r.regId, checkinUrl: r.checkinUrl || "", name: r.name, email: r.email, phone: r.phone, org: r.org || "",
@@ -1312,8 +1509,9 @@ function App() {
         receiptUrl: receipt.url, additionalImageUrl: additionalImage ? additionalImage.url : "", notice: "",
       };
       const res = await callScript(payload, 90000);
-      if (res && res.status === "ok") { setPending(info); setView("pending"); }
+      if (res && res.status === "ok") { discardSavedDraft(); setPending(info); setView("pending"); }
       else if (res && res.code === "ALREADY_PENDING") {
+        discardSavedDraft();
         info.notice = "We already have a payment from this email under review, so we did not create a second one.";
         setPending(info); setView("pending");
       } else if (res && res.code === "ALREADY_VERIFIED") {
