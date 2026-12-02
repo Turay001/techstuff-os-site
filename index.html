@@ -190,14 +190,15 @@ const CONFIG = {
   deadlineLabel: "15 December 2026",
   startDate: "2027-01-02",                // interpreted from the supplied 2nd/01/207
   startLabel: "2 January 2027",
-  classDays: "Thursdays and Saturdays",
-  durationWeeks: 3,
+  classDays: "5 days per week",
+  durationDays: 10,                       // 10 class days at 5 days per week
+  durationWeeks: 2,
   maxParticipants: 100,
   fee: "NLe 650",
   orangeMoney: { number: "+23274260405", name: "Alimamy Turay" },
   supportContact: "+23274260405",
   paymentVerifier: "TechStuff Academy",
-  sessionLabel: "Thursdays and Saturdays - 3 weeks (time to be confirmed)",
+  sessionLabel: "5 days per week - 10 days over 2 weeks (time to be confirmed)",
 };
 
 const IS_PREVIEW = !GOOGLE_SCRIPT_URL || /PASTE_YOUR/i.test(GOOGLE_SCRIPT_URL);
@@ -223,9 +224,8 @@ const TRACKS = [
   { id: "Bootable Media & Partitioning", icon: "Usb", desc: "USB creation and disk partitioning." },
 ];
 const WEEKS = [
-  { n: 1, title: "Foundations and installation", items: ["Bootable media", "BIOS/UEFI setup", "Windows installation", "Linux installation"] },
-  { n: 2, title: "Advanced setup and repair", items: ["Dual-booting", "Disk partitioning", "Troubleshooting", "Drivers"] },
-  { n: 3, title: "Final session", items: ["Exact topics and times to be confirmed by TechStuff"] },
+  { n: 1, days: "Days 1-5", title: "Foundations and installation", items: ["Bootable media", "BIOS/UEFI setup", "Windows installation", "Linux installation"] },
+  { n: 2, days: "Days 6-10", title: "Advanced setup and repair", items: ["Dual-booting", "Disk partitioning", "Troubleshooting", "Drivers"] },
 ];
 const COHORTS = [
   { id: CONFIG.sessionLabel, icon: "CalendarDays", desc: "Exact session times will be confirmed by TechStuff." },
@@ -593,7 +593,7 @@ function Curriculum() {
     <div className="grid gap-3 sm:grid-cols-2">
       {WEEKS.map((w) => (
         <div key={w.n} className="rounded-xl border border-line bg-surface2 p-4">
-          <p className="font-mono text-xs font-semibold uppercase tracking-[0.12em] text-brand">Week {w.n}</p>
+          <p className="font-mono text-xs font-semibold uppercase tracking-[0.12em] text-brand">Week {w.n} &middot; {w.days}</p>
           <p className="mt-1 text-[15px] font-semibold text-ink">{w.title}</p>
           <ul className="mt-3 space-y-1.5 text-sm text-ink">
             {w.items.map((it) => (
@@ -686,7 +686,7 @@ function Dropzone({ receipt, error, onFile, onRemove, id = "receipt", title = "D
 
 /* ---------- Hero ---------- */
 function Hero() {
-  const pills = [["Wrench", "Hands-On Practical"], ["CalendarDays", CONFIG.durationWeeks + "-Week Intensive"], ["Users", CONFIG.maxParticipants + " Seats Max"], ["CalendarDays", CONFIG.classDays]];
+  const pills = [["Wrench", "Hands-On Practical"], ["CalendarDays", CONFIG.durationDays + "-Day Intensive"], ["Users", CONFIG.maxParticipants + " Seats Max"], ["CalendarDays", CONFIG.classDays]];
   const log = ["Enter BIOS/UEFI setup", "Create a bootable USB drive", "Partition the disk", "Run a clean OS installation"];
   return (
     <header className="hero">
@@ -701,7 +701,7 @@ function Hero() {
             {CONFIG.classTitle}
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-hero-mute">
-            Over {CONFIG.durationWeeks} intensive weeks, learn to set up and install an operating system from scratch on real hardware, from configuring BIOS/UEFI and creating a bootable USB drive to partitioning disks and completing a clean installation. Classes run {CONFIG.classDays}.
+            Over {CONFIG.durationDays} intensive days across {CONFIG.durationWeeks} weeks, learn to set up and install an operating system from scratch on real hardware, from configuring BIOS/UEFI and creating a bootable USB drive to partitioning disks and completing a clean installation. Classes run {CONFIG.classDays}.
           </p>
           <p className="mt-2 text-sm font-medium text-hero-accent">
             Starts {CONFIG.startLabel} &middot; Register by {CONFIG.deadlineLabel} &middot; Exact session times to be confirmed
@@ -1471,7 +1471,7 @@ function App() {
                 ) : null}
 
                 {step === 3 ? (
-                  <Section step="4" title={CONFIG.durationWeeks + "-Week class schedule"} subtitle={CONFIG.classDays + ". Exact session times will be confirmed by TechStuff."}>
+                  <Section step="4" title={CONFIG.durationDays + "-Day class schedule"} subtitle={CONFIG.classDays + ". Exact session times will be confirmed by TechStuff."}>
                     <Curriculum />
                     <Group id="session" legend="Class schedule" required error={shown("session")}>
                       <div className="grid gap-3 sm:grid-cols-2">
