@@ -179,7 +179,7 @@ const { useState, useRef, useEffect } = React;
    While this is unchanged, the form runs in preview mode and
    nothing is sent anywhere. In preview, the unlock code is TS-VER-000000.
    ============================================================ */
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwDMkOOztbTjtBa8uCrcIBJqO8RegQm7p4yIJaQSB7_cuoWoUS6JVBLpl7bP3kqXQ_-cg/exec";
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzqFotJOrUBwiJjPJMRR_Lim55J0CF9Ln-3eKh0rtNKonOA4fAk7taAv8lssyt_6Tw6PQ/exec";
 
 /* Official production configuration. Keep idYear, WEEKS and the lists below
    in sync with CONFIG / ALLOWED in Code.gs. Exact session times were not supplied. */
@@ -406,7 +406,7 @@ function imageFileError(file) {
 
 function validate(v, receipt, receiptError, additionalImageError, passportPhoto, passportPhotoError) {
   const e = {};
-  if (v.name.trim().length < 3) e.name = "Enter your full name.";
+  if (v.name.trim().length < 3 || /[<>]/.test(v.name)) e.name = "Enter your full name.";
   if (!EMAIL_RE.test(v.email.trim())) e.email = "Enter a valid email address. Your confirmation is sent here.";
   const digits = v.phone.replace(/[\s().-]/g, "");
   if (!/^\+\d{8,15}$/.test(digits)) e.phone = "Use international format, for example +232 76 123456.";
@@ -646,7 +646,7 @@ function DetailRow({ label, value, mono }) {
 function StepProgress({ steps, current, maxVisited, onSelect }) {
   const label = "Step " + (current + 1) + " of " + steps.length + ": " + steps[current].title;
   const pct = Math.round(((current + 1) / steps.length) * 100);
-  const complete = Math.round((current / steps.length) * 100);
+  const complete = current >= steps.length - 1 ? 100 : Math.round((current / steps.length) * 100);
   return (
     <nav aria-label="Registration progress" className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
@@ -1207,6 +1207,7 @@ function App() {
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [serverErrors, setServerErrors] = useState({}); /* fields the backend rejected */
   const [pending, setPending] = useState(null);
   const [pass, setPass] = useState(null);
   const [meta, setMeta] = useState({});
@@ -1335,8 +1336,11 @@ function App() {
     idbDeleteDraftFiles().catch(() => {});
   };
 
-  const errors = validate(v, receipt, receiptError, additionalImageError, passportPhoto, passportPhotoError);
-  const errorCount = Object.keys(errors).length;
+  const clientErrors = validate(v, receipt, receiptError, additionalImageError, passportPhoto, passportPhotoError);
+  const errors = Object.assign({}, clientErrors, serverErrors);
+  /* Only client-side errors gate submission, so a stale server rejection
+     cannot trap the user on the review step after they correct the field. */
+  const errorCount = Object.keys(clientErrors).length;
   const closedByCapacity = !!serverStatus && serverStatus.capacityReached === true;
   const closedByDeadline = !!serverStatus && serverStatus.deadlinePassed === true;
   const closedMessage = closedByCapacity
@@ -1346,11 +1350,15 @@ function App() {
       : "";
   const shown = (k) => ((touched[k] || attempted) ? errors[k] : undefined);
   const isValid = (k) => touched[k] && !errors[k];
-  const set = (k, val) => setV((p) => Object.assign({}, p, { [k]: val }));
+  const set = (k, val) => {
+    setV((p) => Object.assign({}, p, { [k]: val }));
+    setServerErrors((p) => { if (!p[k]) return p; const n = Object.assign({}, p); delete n[k]; return n; });
+  };
   const touch = (k) => setTouched((p) => Object.assign({}, p, { [k]: true }));
   const pick = (k) => (e) => { set(k, e.target.value); touch(k); };
   const toggleTrack = (id) => {
     setV((p) => Object.assign({}, p, { tracks: p.tracks.indexOf(id) >= 0 ? p.tracks.filter((t) => t !== id) : p.tracks.concat([id]) }));
+    setServerErrors((p) => { if (!p.tracks) return p; const n = Object.assign({}, p); delete n.tracks; return n; });
     touch("tracks");
   };
 
@@ -1429,7 +1437,7 @@ function App() {
 
   const reset = () => {
     clearReceipt(); clearAdditionalImage(); clearPassportPhoto();
-    setV(INITIAL); setReceiptError(""); setAdditionalImageError(""); setPassportPhotoError(""); setTouched({}); setAttempted(false); setSubmitError("");
+    setV(INITIAL); setReceiptError(""); setAdditionalImageError(""); setPassportPhotoError(""); setTouched({}); setAttempted(false); setSubmitError(""); setServerErrors({});
     setPending(null); setPass(null); setMeta({}); setView("form");
     setDirection("back"); setStep(0); setMaxVisited(0); focusRef.current = null; submitLock.current = false;
     draftActive.current = true;
@@ -1524,6 +1532,20 @@ function App() {
       } else if (res && res.code === "REGISTRATION_CLOSED") {
         setSubmitError("Registration closed on " + CONFIG.deadlineLabel + ". Contact " + CONFIG.supportContact + " if you already paid.");
         setServerStatus((s) => Object.assign({}, s || {}, { deadlinePassed: true }));
+      } else if (res && res.code === "INVALID" && Array.isArray(res.fields) && res.fields.length) {
+        /* The backend accepted the request but rejected specific fields.
+           Point the user at them instead of showing a generic message. */
+        const labels = { name: "full name", email: "email address", phone: "WhatsApp number", laptop: "laptop choice", model: "laptop model", os: "operating system", skill: "skill level", tracks: "course track", session: "class schedule" };
+        const rejected = {};
+        res.fields.forEach((f) => { rejected[f] = "The server could not accept this. Please check it and try again."; });
+        setServerErrors(rejected);
+        const first = FIELD_ORDER.find((k) => rejected[k]) || res.fields[0];
+        const target = Math.max(0, STEP_FIELDS.findIndex((fields) => fields.indexOf(first) >= 0));
+        markStepFields(target);
+        focusRef.current = first;
+        setDirection("back");
+        setStep(target);
+        setSubmitError("Your registration was not saved. Please check: " + res.fields.map((f) => labels[f] || f).join(", ") + ".");
       } else {
         setSubmitError((res && res.message) || "Something went wrong while saving your registration. Please try again.");
       }
